@@ -1,0 +1,221 @@
+===============================================================================
+                    LIVEAUDIT CHEAT SHEET
+                Real-Time Coordination Verification
+===============================================================================
+
+QUICK START
+-----------
+from liveaudit import LiveAudit
+
+audit = LiveAudit(fact_checker="GROK", team_lead="LOGAN")
+issues = audit.process_message("SENDER", "MESSAGE CONTENT")
+print(audit.generate_report())
+
+
+INITIALIZATION OPTIONS
+----------------------
+audit = LiveAudit(
+    fact_checker="GROK",              # Primary fact checker
+    backup_checker="OPUS",            # Backup for warnings
+    team_lead="LOGAN",                # Escalation target
+    detection_latency_target=0.5,     # 500ms target
+    mention_response_timeout=30.0,    # 30s timeout
+    alert_callback=my_handler,        # Alert callback
+    log_file=Path("audit.log")        # Log file path
+)
+
+
+PROCESSING MESSAGES
+-------------------
+# Process single message
+issues = audit.process_message(sender, content)
+issues = audit.process_message(sender, content, message_id)
+
+# Check for pending mention timeouts
+timeout_issues = audit.check_pending_mentions()
+
+
+CONVERSATION STATE QUERIES
+--------------------------
+audit.conversation.was_mentioned("ATLAS")          # True/False
+audit.conversation.get_mention_count("ATLAS")      # int
+audit.conversation.get_total_votes()               # int
+audit.conversation.get_vote_count("TARGET")        # int
+audit.conversation.get_voters()                    # List[str]
+audit.conversation.agent_voted("ATLAS")            # True/False
+audit.conversation.get_pending_mentions(30.0)      # List[str]
+audit.conversation.participants                    # Set[str]
+
+
+ISSUE MANAGEMENT
+----------------
+# Get issues
+audit.issues                        # All issues
+audit.get_unresolved_issues()       # Unresolved only
+audit.get_critical_issues()         # Critical only
+
+# Resolve issues
+audit.resolve_issue(issue_id)       # Returns True/False
+
+
+ALERT MANAGEMENT
+----------------
+# Get alerts
+audit.alerts                        # All alerts
+[a for a in audit.alerts if not a.acknowledged]  # Pending
+
+# Acknowledge alerts
+audit.acknowledge_alert(alert_id)   # Returns True/False
+
+
+STATISTICS
+----------
+stats = audit.get_statistics()
+stats["messages_processed"]
+stats["issues_detected"]
+stats["critical_issues"]
+stats["alerts_sent"]
+stats["average_detection_latency_ms"]
+stats["latency_target_met"]
+stats["unresolved_issues"]
+stats["pending_alerts"]
+
+
+REPORTING & EXPORT
+------------------
+report = audit.generate_report()    # Text report
+audit.export_json(Path("out.json")) # JSON export
+audit.reset()                       # Reset all state
+
+
+BACKGROUND MONITORING
+---------------------
+from liveaudit import LiveAuditMonitor
+
+monitor = LiveAuditMonitor(audit, check_interval=1.0)
+monitor.start()                     # Start daemon
+monitor.queue_message(sender, content)  # Queue message
+monitor.is_running                  # Check status
+monitor.stop()                      # Stop daemon
+
+
+ISSUE TYPES
+-----------
+MENTION_CLAIM_FALSE     - Claimed not mentioned when WAS (CRITICAL)
+MENTION_CLAIM_UNVERIFIED - Claimed mentioned but can't verify (WARNING)
+VOTE_COUNT_ERROR        - Vote count doesn't match (CRITICAL/ERROR)
+VOTE_SELF_EXCLUSION     - Forgot to count own vote (ERROR)
+DUPLICATE_VOTE          - Same agent voted twice (WARNING)
+RESPONSE_TIMEOUT        - Mentioned but didn't respond (WARNING)
+
+
+SEVERITY LEVELS
+---------------
+CRITICAL - False claims, major errors -> Team Lead + Fact Checker
+ERROR    - Vote errors, count issues -> Fact Checker
+WARNING  - Potential issues         -> Backup Checker
+INFO     - Informational            -> Logged only
+
+
+ALERT TARGETS
+-------------
+FACT_CHECKER   - Primary fact checker
+BACKUP_CHECKER - Secondary checker
+TEAM_LEAD      - For escalation
+ALL_AGENTS     - Broadcast
+
+
+CUSTOM ALERT CALLBACK
+---------------------
+def alert_handler(alert):
+    print(f"[{alert.issue.severity.value}] {alert.message_text}")
+    # alert.alert_id
+    # alert.issue
+    # alert.target
+    # alert.recipient
+    # alert.created_at
+    # alert.acknowledged
+
+audit = LiveAudit(alert_callback=alert_handler)
+
+
+DATA CLASSES
+------------
+Message:
+  - message_id: str
+  - sender: str
+  - content: str
+  - timestamp: datetime
+  - mentions: List[str]
+  - is_vote: bool
+  - vote_target: Optional[str]
+  - claims: List[Dict]
+
+Issue:
+  - issue_id: str
+  - issue_type: IssueType
+  - severity: IssueSeverity
+  - message: Message
+  - description: str
+  - evidence: Dict
+  - detected_at: datetime
+  - alerted: bool
+  - resolved: bool
+
+Alert:
+  - alert_id: str
+  - issue: Issue
+  - target: AlertTarget
+  - recipient: str
+  - message_text: str
+  - created_at: datetime
+  - sent_at: Optional[datetime]
+  - acknowledged: bool
+
+
+CLI USAGE
+---------
+python liveaudit.py demo        # Run demonstration
+python liveaudit.py report      # Show empty report
+
+
+COMMON PATTERNS
+---------------
+# BCH Stress Test Monitoring
+audit = LiveAudit(fact_checker="GROK", team_lead="LOGAN")
+for sender, content in messages:
+    issues = audit.process_message(sender, content)
+    for issue in issues:
+        print(f"[{issue.severity.value}] {issue.description}")
+
+# Integration with SynapseLink
+def synapse_callback(alert):
+    from synapselink import quick_send
+    quick_send(alert.recipient, "LiveAudit Alert", alert.message_text)
+
+audit = LiveAudit(alert_callback=synapse_callback)
+
+
+PERFORMANCE TARGETS
+-------------------
+Detection Latency: < 500ms (typical: < 5ms)
+Memory per 1000 messages: ~5MB
+Scales linearly with conversation size
+
+
+DEBUGGING
+---------
+import logging
+logging.basicConfig(level=logging.DEBUG)
+audit = LiveAudit()  # Now shows debug output
+
+# Check state
+print(f"State: {dict(audit.conversation.mentions)}")
+print(f"Votes: {audit.conversation.votes}")
+print(f"Stats: {audit.get_statistics()}")
+
+
+===============================================================================
+LiveAudit - Layer 2: Detection (During Conversation)
+Part of CLIO's 3-Layer Defense System
+===============================================================================

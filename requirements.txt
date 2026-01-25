@@ -1,0 +1,10 @@
+# LiveAudit - Real-Time Coordination Verification
+# 
+# No external dependencies required!
+# Uses Python standard library only.
+#
+# Python 3.8+ required
+#
+# For development/testing:
+# pytest>=7.0.0
+# pytest-asyncio>=0.21.0
